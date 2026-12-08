@@ -138,11 +138,24 @@ class ProjectCliHandlerTest {
     }
 
     @Test
+    void deleteRejectsDuplicateOptionsWithoutDeletingProject() {
+        var project = service.createProject("Keep me", "");
+        handler.handle(List.of("delete", project.getId().toString(), "--yes", "--yes"));
+        handler.handle(List.of("delete", project.getId().toString(), "--force", "--force"));
+
+        assertThat(service.listProjects()).containsExactly(project);
+        assertThat(stderr.toString(StandardCharsets.UTF_8).lines())
+                .containsExactly("Usage: project delete <project-id> [--yes] [--force]",
+                        "Usage: project delete <project-id> [--yes] [--force]");
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).isEmpty();
+    }
+
+    @Test
     void forceDeleteRequiresExactPhraseAndYesSkipsOnlyTheOrdinaryPrompt() {
         var project = service.createProject("Has tasks", "");
         var task = tasks.save(new Task(project.getId(), "Keep?", ""));
 
-        input.add("Delete the project anyway"); // --yes bypasses the y/N prompt, not this phrase.
+        input.add("Delete the project anyway");
         handler.handle(List.of("delete", project.getId().toString(), "--yes", "--force"));
 
         assertThat(service.listProjects()).isEmpty();
@@ -167,6 +180,32 @@ class ProjectCliHandlerTest {
         assertThat(tasks.existsById(task.getId())).isTrue();
         assertThat(stdout.toString(StandardCharsets.UTF_8))
                 .contains("[y/N]", "Warning! This project contains 1 task(s).", "Deletion cancelled.")
+                .doesNotContain("Project deleted:");
+    }
+
+    @Test
+    void forceDeleteWithoutTasksDoesNotAskForTypedConfirmation() {
+        var project = service.createProject("Empty project", "");
+
+        handler.handle(List.of("delete", project.getId().toString(), "--yes", "--force"));
+
+        assertThat(service.listProjects()).isEmpty();
+        assertThat(stdout.toString(StandardCharsets.UTF_8))
+                .contains("Project deleted: " + project.getId())
+                .doesNotContain("Warning!", "Delete the project anyway");
+    }
+
+    @Test
+    void forceDeleteWithTasksIsCancelledWhenTypedInputIsUnavailable() {
+        var project = service.createProject("Keep me", "");
+        var task = tasks.save(new Task(project.getId(), "Keep task", ""));
+
+        handler.handle(List.of("delete", project.getId().toString(), "--yes", "--force"));
+
+        assertThat(service.listProjects()).containsExactly(project);
+        assertThat(tasks.existsById(task.getId())).isTrue();
+        assertThat(stdout.toString(StandardCharsets.UTF_8))
+                .contains("Warning! This project contains 1 task(s).", "Deletion cancelled.")
                 .doesNotContain("Project deleted:");
     }
 
