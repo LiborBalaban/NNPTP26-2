@@ -1,5 +1,6 @@
 package cz.upce.fei.nnptp.taskpulse.cli;
 
+import cz.upce.fei.nnptp.taskpulse.domain.Task;
 import cz.upce.fei.nnptp.taskpulse.service.ProjectService;
 import cz.upce.fei.nnptp.taskpulse.storage.InMemoryProjectRepository;
 import cz.upce.fei.nnptp.taskpulse.storage.InMemoryTaskRepository;
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,17 +20,20 @@ class ProjectCliHandlerTest {
     private ByteArrayOutputStream stderr;
     private ProjectService service;
     private ProjectCliHandler handler;
-    private String[] input;
+    private InMemoryTaskRepository tasks;
+    private final List<String> input = new ArrayList<>();
+    private int inputIndex;
 
     @BeforeEach
     void setUp() {
         stdout = new ByteArrayOutputStream();
         stderr = new ByteArrayOutputStream();
         var projects = new InMemoryProjectRepository();
-        var tasks = new InMemoryTaskRepository();
+        tasks = new InMemoryTaskRepository();
         service = new ProjectService(projects, tasks);
-        input = new String[]{null};
-        handler = new ProjectCliHandler(service, () -> input[0],
+        input.clear();
+        inputIndex = 0;
+        handler = new ProjectCliHandler(service, () -> inputIndex < input.size() ? input.get(inputIndex++) : null,
                 new PrintStream(stdout, true, StandardCharsets.UTF_8),
                 new PrintStream(stderr, true, StandardCharsets.UTF_8));
     }
@@ -95,7 +100,7 @@ class ProjectCliHandlerTest {
     @Test
     void deleteRemovesExistingProject() {
         var project = service.createProject("Temporary", "");
-        input[0] = "y";
+        input.add("y");
         handler.handle(List.of("delete", project.getId().toString()));
         assertThat(service.listProjects()).isEmpty();
         assertThat(stdout.toString(StandardCharsets.UTF_8))
@@ -126,9 +131,42 @@ class ProjectCliHandlerTest {
     @Test
     void deleteRejectsUnsupportedOptionsWithoutDeletingProject() {
         var project = service.createProject("Keep me", "");
-        handler.handle(List.of("delete", project.getId().toString(), "--force"));
+        handler.handle(List.of("delete", project.getId().toString(), "--unsupported"));
         assertThat(service.listProjects()).containsExactly(project);
-        assertThat(stderr.toString(StandardCharsets.UTF_8)).contains("Usage: project delete <project-id> [--yes]");
+        assertThat(stderr.toString(StandardCharsets.UTF_8))
+                .contains("Usage: project delete <project-id> [--yes] [--force]");
+    }
+
+    @Test
+    void forceDeleteRequiresExactPhraseAndYesSkipsOnlyTheOrdinaryPrompt() {
+        var project = service.createProject("Has tasks", "");
+        var task = tasks.save(new Task(project.getId(), "Keep?", ""));
+
+        input.add("Delete the project anyway"); // --yes bypasses the y/N prompt, not this phrase.
+        handler.handle(List.of("delete", project.getId().toString(), "--yes", "--force"));
+
+        assertThat(service.listProjects()).isEmpty();
+        assertThat(tasks.existsById(task.getId())).isFalse();
+        assertThat(stdout.toString(StandardCharsets.UTF_8))
+                .contains("Project contains 1 task(s).", "Type 'Delete the project anyway' to confirm:",
+                        "Project deleted: " + project.getId())
+                .doesNotContain("[y/N]");
+    }
+
+    @Test
+    void forceDeleteWithTasksIsCancelledWhenPhraseDoesNotMatch() {
+        var project = service.createProject("Keep me", "");
+        var task = tasks.save(new Task(project.getId(), "Keep task", ""));
+        input.add("y");
+        input.add("delete the project anyway");
+
+        handler.handle(List.of("delete", project.getId().toString(), "--force"));
+
+        assertThat(service.listProjects()).containsExactly(project);
+        assertThat(tasks.existsById(task.getId())).isTrue();
+        assertThat(stdout.toString(StandardCharsets.UTF_8))
+                .contains("[y/N]", "Project contains 1 task(s).", "Deletion cancelled.")
+                .doesNotContain("Project deleted:");
     }
 
     @Test

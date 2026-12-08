@@ -2,6 +2,7 @@
 package cz.upce.fei.nnptp.taskpulse.service;
 
 import cz.upce.fei.nnptp.taskpulse.domain.Project;
+import cz.upce.fei.nnptp.taskpulse.domain.Task;
 import cz.upce.fei.nnptp.taskpulse.domain.exception.ResourceNotFoundException;
 import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
 import cz.upce.fei.nnptp.taskpulse.storage.InMemoryProjectRepository;
@@ -138,5 +139,20 @@ class ProjectServiceTest {
                 .hasMessageContaining("contains 1 task");
 
         assertThat(projectRepository.existsById(project.getId())).isTrue();
+    }
+
+    @Test
+    void forceDeleteRemovesProjectAndItsTasks() {
+        Project project = projectService.createProject("Project with tasks", "");
+        var task = taskRepository.save(new Task(project.getId(), "Existing task", ""));
+        Project otherProject = projectService.createProject("Other project", "");
+        var otherTask = taskRepository.save(new Task(otherProject.getId(), "Other task", ""));
+
+        projectService.deleteProject(project.getId(), true);
+
+        assertThat(projectRepository.existsById(project.getId())).isFalse();
+        assertThat(taskRepository.existsById(task.getId())).isFalse();
+        assertThat(projectRepository.existsById(otherProject.getId())).isTrue();
+        assertThat(taskRepository.existsById(otherTask.getId())).isTrue();
     }
 }

@@ -99,6 +99,37 @@ class TaskPulseAppTest {
     }
 
     @Test
+    void oneShotForceProjectDeleteConfirmsPhraseAndPersistsTaskCascade() {
+        TaskPulseApp.run(new String[]{"project", "add", "Course"}, dataDir);
+        String projectId = onlyProject().getId().toString();
+        TaskPulseApp.run(new String[]{"task", "add", projectId, "Remove with project"}, dataDir);
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        PrintStream capturedOut = new PrintStream(output, true, StandardCharsets.UTF_8);
+        PrintStream originalOut = System.out;
+        InputStream originalIn = System.in;
+        try {
+            System.setIn(new ByteArrayInputStream(
+                    "Delete the project anyway\n".getBytes(StandardCharsets.UTF_8)));
+            System.setOut(capturedOut);
+            TaskPulseApp.run(new String[]{"project", "delete", projectId, "--yes", "--force"}, dataDir);
+        } finally {
+            System.setIn(originalIn);
+            System.setOut(originalOut);
+            capturedOut.close();
+        }
+
+        assertThat(output.toString(StandardCharsets.UTF_8))
+                .contains("Project contains 1 task(s).", "Type 'Delete the project anyway' to confirm:",
+                        "Project deleted: " + projectId)
+                .doesNotContain("[y/N]");
+        try (IWorkspaceUnitOfWork unitOfWork = new CsvStorageManager(dataDir).openUnitOfWork()) {
+            assertThat(unitOfWork.projects().findAll()).isEmpty();
+            assertThat(unitOfWork.tasks().findAll()).isEmpty();
+        }
+    }
+
+    @Test
     void runDemoExecutesEndToEndWorkflowAndPrintsSummary() {
         ProjectRepository projectRepository = new InMemoryProjectRepository();
         TaskRepository taskRepository = new InMemoryTaskRepository();
