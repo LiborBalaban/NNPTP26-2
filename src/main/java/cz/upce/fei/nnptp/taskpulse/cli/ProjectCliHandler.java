@@ -74,20 +74,34 @@ final class ProjectCliHandler implements CliCommandHandler {
             }
             case "delete" -> {
                 if (args.size() < 2) {
-                    err.println("Usage: project delete <project-id> [--yes]");
+                    printDeleteUsage();
                     return;
                 }
                 UUID id = CliUuidResolver.resolveProjectId(args.get(1), projectService);
-                if (args.size() > 3 || (args.size() == 3 && !"--yes".equalsIgnoreCase(args.get(2)))) {
-                    err.println("Usage: project delete <project-id> [--yes]");
-                    return;
+                boolean skipPrompt = false;
+                boolean force = false;
+                for (String option : args.subList(2, args.size())) {
+                    if ("--yes".equalsIgnoreCase(option) && !skipPrompt) {
+                        skipPrompt = true;
+                    } else if ("--force".equalsIgnoreCase(option) && !force) {
+                        force = true;
+                    } else {
+                        printDeleteUsage();
+                        return;
+                    }
                 }
+
                 Project project = projectService.getProject(id);
-                if (args.size() != 3 && !confirmDeletion(project)) {
+                long taskCount = projectService.countTasksForProject(id);
+                if (!skipPrompt && !confirmDeletion(project)) {
                     out.println("Deletion cancelled.");
                     return;
                 }
-                projectService.deleteProject(id);
+                if (force && taskCount > 0 && !confirmForcedDeletion(taskCount)) {
+                    out.println("Deletion cancelled.");
+                    return;
+                }
+                projectService.deleteProject(id, force);
                 out.println("Project deleted: " + id);
             }
             
@@ -100,5 +114,17 @@ final class ProjectCliHandler implements CliCommandHandler {
         out.flush();
         String answer = input.get();
         return answer != null && answer.strip().equalsIgnoreCase("y");
+    }
+
+    private boolean confirmForcedDeletion(long taskCount) {
+        out.println("Project contains " + taskCount + " task(s).");
+        out.print("Type 'Delete the project anyway' to confirm: ");
+        out.flush();
+        String answer = input.get();
+        return answer != null && answer.strip().equals("Delete the project anyway");
+    }
+
+    private void printDeleteUsage() {
+        err.println("Usage: project delete <project-id> [--yes] [--force]");
     }
 }
