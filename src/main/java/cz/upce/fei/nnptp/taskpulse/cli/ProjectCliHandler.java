@@ -117,8 +117,8 @@ final class ProjectCliHandler implements CliCommandHandler {
     }
 
     private boolean confirmForcedDeletion(long taskCount) {
-        out.println("Project contains " + taskCount + " task(s).");
-        out.print("Type 'Delete the project anyway' to confirm: ");
+        out.println("Warning! This project contains " + taskCount + " task(s).");
+        out.print("If you really want to delete this project, type 'Delete the project anyway' to confirm: ");
         out.flush();
         String answer = input.get();
         return answer != null && answer.strip().equals("Delete the project anyway");

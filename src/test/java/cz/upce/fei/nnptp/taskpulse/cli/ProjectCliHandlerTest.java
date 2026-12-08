@@ -148,7 +148,8 @@ class ProjectCliHandlerTest {
         assertThat(service.listProjects()).isEmpty();
         assertThat(tasks.existsById(task.getId())).isFalse();
         assertThat(stdout.toString(StandardCharsets.UTF_8))
-                .contains("Project contains 1 task(s).", "Type 'Delete the project anyway' to confirm:",
+                .contains("Warning! This project contains 1 task(s).",
+                        "If you really want to delete this project, type 'Delete the project anyway' to confirm: ",
                         "Project deleted: " + project.getId())
                 .doesNotContain("[y/N]");
     }
@@ -165,7 +166,7 @@ class ProjectCliHandlerTest {
         assertThat(service.listProjects()).containsExactly(project);
         assertThat(tasks.existsById(task.getId())).isTrue();
         assertThat(stdout.toString(StandardCharsets.UTF_8))
-                .contains("[y/N]", "Project contains 1 task(s).", "Deletion cancelled.")
+                .contains("[y/N]", "Warning! This project contains 1 task(s).", "Deletion cancelled.")
                 .doesNotContain("Project deleted:");
     }
 

@@ -120,7 +120,7 @@ class TaskPulseAppTest {
         }
 
         assertThat(output.toString(StandardCharsets.UTF_8))
-                .contains("Project contains 1 task(s).", "Type 'Delete the project anyway' to confirm:",
+                .contains("Warning! This project contains 1 task(s).", "If you really want to delete this project, type 'Delete the project anyway' to confirm: ",
                         "Project deleted: " + projectId)
                 .doesNotContain("[y/N]");
         try (IWorkspaceUnitOfWork unitOfWork = new CsvStorageManager(dataDir).openUnitOfWork()) {
