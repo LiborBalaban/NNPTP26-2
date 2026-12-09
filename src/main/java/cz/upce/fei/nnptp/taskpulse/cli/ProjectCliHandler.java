@@ -93,16 +93,22 @@ final class ProjectCliHandler implements CliCommandHandler {
 
                 Project project = projectService.getProject(id);
                 long taskCount = projectService.countTasksForProject(id);
-                if (!skipPrompt && !confirmDeletion(project)) {
-                    out.println("Deletion cancelled.");
+                if (!force && taskCount > 0) {
+                    projectService.deleteProject(id, false);
                     return;
                 }
-                if (force && taskCount > 0 && !confirmForcedDeletion(taskCount)) {
+                if (force && taskCount > 0 && !skipPrompt) {
+                    out.println("Warning! This project contains " + taskCount + " task(s).");
+                }
+                if (!skipPrompt && !confirmDeletion(project)) {
                     out.println("Deletion cancelled.");
                     return;
                 }
                 projectService.deleteProject(id, force);
                 out.println("Project deleted: " + id);
+                if (force && taskCount > 0) {
+                    out.println("Also deleted " + taskCount + " task(s) that belonged to the project.");
+                }
             }
             
             default -> err.println("Unknown project action: '" + action + "'");
@@ -114,14 +120,6 @@ final class ProjectCliHandler implements CliCommandHandler {
         out.flush();
         String answer = input.get();
         return answer != null && answer.strip().equalsIgnoreCase("y");
-    }
-
-    private boolean confirmForcedDeletion(long taskCount) {
-        out.println("Warning! This project contains " + taskCount + " task(s).");
-        out.print("If you really want to delete this project, type 'Delete the project anyway' to confirm: ");
-        out.flush();
-        String answer = input.get();
-        return answer != null && answer.strip().equals("Delete the project anyway");
     }
 
     private void printDeleteUsage() {
