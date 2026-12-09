@@ -139,7 +139,7 @@ class TaskCliHandlerTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void addRejectsDuplicateDescription(boolean equalsSyntax) {
+    void addUsesLastDescriptionWhenSpecifiedTwice(boolean equalsSyntax) {
         List<String> args = new ArrayList<>(List.of("add", projectId.toString(), "Implement", "positional"));
         if (equalsSyntax) {
             args.add("--desc=option");
@@ -148,10 +148,18 @@ class TaskCliHandlerTest {
             args.add("option");
         }
 
-        assertThatThrownBy(() -> handler.handle(args))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Description specified more than once");
-        assertThat(tasks.listTasks()).isEmpty();
+        handler.handle(args);
+
+        assertThat(tasks.listTasks()).hasSize(1);
+        assertThat(tasks.listTasks().get(0).getDescription()).isEqualTo("option");
+    }
+
+    @Test
+    void addUsesLastDescOptionValue() {
+        handler.handle(List.of("add", projectId.toString(), "Implement", "--desc=first", "--desc=second"));
+
+        assertThat(tasks.listTasks()).hasSize(1);
+        assertThat(tasks.listTasks().get(0).getDescription()).isEqualTo("second");
     }
 
     @ParameterizedTest

@@ -50,10 +50,8 @@ final class TaskCliHandler implements CliCommandHandler {
                 String title = args.get(2);
                 int i = 3;
                 String desc = "";
-                boolean descriptionProvided = false;
                 if (i < args.size() && !args.get(i).startsWith("--")) {
                     desc = args.get(i++);
-                    descriptionProvided = true;
                 }
                 Priority priority = Priority.MEDIUM;
                 Integer estimate = null;
@@ -62,18 +60,10 @@ final class TaskCliHandler implements CliCommandHandler {
                     String token = args.get(i);
                     String option = token.toLowerCase(Locale.ROOT);
                     if (option.startsWith("--desc=")) {
-                        if (descriptionProvided) {
-                            throw new IllegalArgumentException("Description specified more than once");
-                        }
                         desc = token.substring("--desc=".length());
-                        descriptionProvided = true;
                         i++;
                     } else if (option.equals("--desc")) {
-                        if (descriptionProvided) {
-                            throw new IllegalArgumentException("Description specified more than once");
-                        }
                         desc = optionValue(args, i, option);
-                        descriptionProvided = true;
                         i += 2;
                     } else {
                         switch (option) {
