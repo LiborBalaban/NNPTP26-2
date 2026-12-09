@@ -99,7 +99,7 @@ class TaskPulseAppTest {
     }
 
     @Test
-    void oneShotForceProjectDeleteConfirmsPhraseAndPersistsTaskCascade() {
+    void oneShotForceProjectDeleteWithYesPersistsTaskCascade() {
         TaskPulseApp.run(new String[]{"project", "add", "Course"}, dataDir);
         String projectId = onlyProject().getId().toString();
         TaskPulseApp.run(new String[]{"task", "add", projectId, "Remove with project"}, dataDir);
@@ -107,22 +107,18 @@ class TaskPulseAppTest {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         PrintStream capturedOut = new PrintStream(output, true, StandardCharsets.UTF_8);
         PrintStream originalOut = System.out;
-        InputStream originalIn = System.in;
         try {
-            System.setIn(new ByteArrayInputStream(
-                    "Delete the project anyway\n".getBytes(StandardCharsets.UTF_8)));
             System.setOut(capturedOut);
             TaskPulseApp.run(new String[]{"project", "delete", projectId, "--yes", "--force"}, dataDir);
         } finally {
-            System.setIn(originalIn);
             System.setOut(originalOut);
             capturedOut.close();
         }
 
         assertThat(output.toString(StandardCharsets.UTF_8))
-                .contains("Warning! This project contains 1 task(s).", "If you really want to delete this project, type 'Delete the project anyway' to confirm: ",
-                        "Project deleted: " + projectId)
-                .doesNotContain("[y/N]");
+                .contains("Project deleted: " + projectId,
+                        "Also deleted 1 task(s) that belonged to the project.")
+                .doesNotContain("[y/N]", "Warning!");
         try (IWorkspaceUnitOfWork unitOfWork = new CsvStorageManager(dataDir).openUnitOfWork()) {
             assertThat(unitOfWork.projects().findAll()).isEmpty();
             assertThat(unitOfWork.tasks().findAll()).isEmpty();
