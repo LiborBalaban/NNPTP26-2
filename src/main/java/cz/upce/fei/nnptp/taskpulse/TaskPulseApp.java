@@ -15,7 +15,6 @@ import cz.upce.fei.nnptp.taskpulse.storage.csv.WorkspaceBackup;
 
 import java.io.PrintStream;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Scanner;
@@ -23,7 +22,17 @@ import java.util.Scanner;
 public class TaskPulseApp {
 
     public static void main(String[] args) {
-        run(args, Paths.get(".taskpulse"));
+        Path dataDir;
+
+        try {
+            dataDir = DataDirectoryResolver.resolve(
+                System.getenv("TASKPULSE_DATA_DIR"));
+        } catch (IllegalArgumentException e) {
+            System.err.println("Error: " + e.getMessage());
+            return;
+        }
+
+        run(args, dataDir);
     }
 
     static void run(String[] args, Path dataDir) {
