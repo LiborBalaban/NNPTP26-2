@@ -50,6 +50,20 @@ task add <project-id> <title> [description] [--priority <priority>] [--estimate 
 Defaults are `MEDIUM` priority, no estimate or due date.
 An invalid or unknown option is rejected and task is not created.
 
+## Task list output
+
+`task list` prints each task as `ID | State | Priority | Due date | Title`.
+The due date is displayed as `YYYY-MM-DD`, or `-` when no due date is set:
+
+```text
+<task-id> | TODO | HIGH | 2026-12-20 | Finish project
+<task-id> | TODO | MEDIUM | - | Read documentation
+```
+
+Dates are also shown when filtering or sorting, for example with
+`task list --sort duedate` or `task list --from 2026-12-01 --to 2026-12-31`.
+With `--exceeded`, the estimate overrun is appended after the title as before.
+
 ## Moving tasks between projects
 
 ```text

@@ -53,7 +53,7 @@ class TaskPulseCliTest {
         boolean continueRunning = cli.executeLine("help");
         assertThat(continueRunning).isTrue();
         assertThat(outContent.toString()).contains("Available commands:", "project add", "task add", "task update", "task move <task-id> <project-id>", "worklog log",
-                "--exceeded [<minutes>]");
+                "--exceeded [<minutes>]", "ID | State | Priority | Due date | Title", "YYYY-MM-DD");
     }
 
     @Test
@@ -616,7 +616,7 @@ class TaskPulseCliTest {
         cli.executeTokens(List.of("task", "list", "--exceeded=10"));
 
         assertThat(outContent.toString().lines()).containsExactly(
-                exceeded.getId() + " | IN_PROGRESS | HIGH | Review | 15 min over estimate");
+                exceeded.getId() + " | IN_PROGRESS | HIGH | - | Review | 15 min over estimate");
         assertThat(errContent.toString()).isEmpty();
     }
 

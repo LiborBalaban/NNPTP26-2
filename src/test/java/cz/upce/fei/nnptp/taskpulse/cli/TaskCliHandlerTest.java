@@ -90,6 +90,67 @@ class TaskCliHandlerTest {
         assertThat(stdout.toString(StandardCharsets.UTF_8)).contains("Selected");
     }
 
+    @ParameterizedTest
+    @CsvSource(value = {"2026-02-03, 2026-02-03", "none, -"}, nullValues = "none")
+    void listDisplaysDueDateOrDash(String dueDateText, String expectedDate) {
+        LocalDate dueDate = dueDateText == null ? null : LocalDate.parse(dueDateText);
+        var task = tasks.createTask(projectId, "Scheduled task", "", Priority.HIGH, null, dueDate);
+
+        handler.handle(List.of("list"));
+
+        assertThat(stdout.toString(StandardCharsets.UTF_8).lines()).containsExactly(
+                task.getId() + " | TODO | HIGH | " + expectedDate + " | Scheduled task");
+        assertThat(stderr.toString(StandardCharsets.UTF_8)).isEmpty();
+        assertThat(tasks.getTask(task.getId()).getDueDate()).isEqualTo(dueDate);
+    }
+
+    @Test
+    void listShowsDatesInDueDateSortOrderWithUndatedTasksLast() {
+        var later = tasks.createTask(projectId, "Alpha", "", Priority.MEDIUM, null,
+                LocalDate.of(2026, 12, 20));
+        var undated = tasks.createTask(projectId, "Beta", "", Priority.MEDIUM, null, null);
+        var earlier = tasks.createTask(projectId, "Gamma", "", Priority.MEDIUM, null,
+                LocalDate.of(2026, 12, 10));
+
+        handler.handle(List.of("list", "--sort", "duedate"));
+
+        assertThat(stdout.toString(StandardCharsets.UTF_8).lines()).containsExactly(
+                earlier.getId() + " | TODO | MEDIUM | 2026-12-10 | Gamma",
+                later.getId() + " | TODO | MEDIUM | 2026-12-20 | Alpha",
+                undated.getId() + " | TODO | MEDIUM | - | Beta");
+        assertThat(stderr.toString(StandardCharsets.UTF_8)).isEmpty();
+    }
+
+    @Test
+    void listShowsDueDateForTasksMatchingDateRange() {
+        var selected = tasks.createTask(projectId, "Selected", "", Priority.LOW, null,
+                LocalDate.of(2026, 12, 15));
+        tasks.createTask(projectId, "Outside range", "", Priority.LOW, null,
+                LocalDate.of(2026, 12, 20));
+        tasks.createTask(projectId, "Undated", "", Priority.LOW, null, null);
+
+        handler.handle(List.of("list", "--from", "2026-12-14", "--to", "2026-12-16"));
+
+        assertThat(stdout.toString(StandardCharsets.UTF_8).lines()).containsExactly(
+                selected.getId() + " | TODO | LOW | 2026-12-15 | Selected");
+        assertThat(stderr.toString(StandardCharsets.UTF_8)).isEmpty();
+        assertThat(tasks.listTasks()).hasSize(3);
+    }
+
+    @Test
+    void listShowsDueDateTogetherWithEstimateOverrun() {
+        var task = tasks.createTask(projectId, "Review", "", Priority.HIGH, 30,
+                LocalDate.of(2026, 12, 10));
+        tasks.transitionTask(task.getId(), TaskState.IN_PROGRESS);
+        tasks.logWork(task.getId(), 45, "Dev", "Review");
+
+        handler.handle(List.of("list", "--exceeded", "10"));
+
+        assertThat(stdout.toString(StandardCharsets.UTF_8).lines()).containsExactly(
+                task.getId() + " | IN_PROGRESS | HIGH | 2026-12-10 | Review | 15 min over estimate");
+        assertThat(stderr.toString(StandardCharsets.UTF_8)).isEmpty();
+    }
+
     @Test
     void addAcceptsDescriptionPriorityEstimateAndDueDate() {
         handler.handle(List.of("add", projectId.toString(), "Implement", "CSV escaping",

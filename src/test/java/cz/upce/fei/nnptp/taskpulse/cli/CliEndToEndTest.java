@@ -98,8 +98,24 @@ class CliEndToEndTest {
                 "exit");
         
         assertThat(listed.out()).contains(projectId + " | Backend");
-        assertThat(listed.out()).contains(betaId + " | IN_PROGRESS | MEDIUM | Beta task");
+        assertThat(listed.out()).contains(betaId + " | IN_PROGRESS | MEDIUM | - | Beta task");
         assertThat(listed.out().lines().filter(l -> l.endsWith("| Alpha task"))).hasSize(1);
+    }
+
+    @Test
+    void listShowsSavedDueDatesAfterRestart() {
+        String projectId = extract(PROJECT_ID, runSession("project add Course", "exit").out());
+        String datedId = extract(TASK_ID, runSession(
+                "task add " + projectId + " \"Scheduled task\" --due 2026-12-20", "exit").out());
+        String undatedId = extract(TASK_ID, runSession(
+                "task add " + projectId + " \"Undated task\"", "exit").out());
+
+        Session listed = runSession("task list --sort duedate", "exit");
+
+        assertThat(listed.out().lines().filter(line -> line.contains(" | "))).containsExactly(
+                datedId + " | TODO | MEDIUM | 2026-12-20 | Scheduled task",
+                undatedId + " | TODO | MEDIUM | - | Undated task");
+        assertThat(listed.err()).isEmpty();
     }
     
     @Test
