@@ -52,7 +52,7 @@ class TaskPulseCliTest {
     void helpCommandDisplaysAvailableCommands() {
         boolean continueRunning = cli.executeLine("help");
         assertThat(continueRunning).isTrue();
-        assertThat(outContent.toString()).contains("Available commands:", "project add", "task add", "task update", "worklog log",
+        assertThat(outContent.toString()).contains("Available commands:", "project add", "task add", "task update", "task move <task-id> <project-id>", "worklog log",
                 "--exceeded [<minutes>]");
     }
 
@@ -150,7 +150,7 @@ class TaskPulseCliTest {
     @Test
     void taskWithoutSubcommandDisplaysUsage() {
         cli.executeLine("task");
-        assertThat(errContent.toString()).contains("Usage: task <add|update|list|show|transition|label|delete>");
+        assertThat(errContent.toString()).contains("Usage: task <add|update|list|show|transition|label|move|delete>");
     }
 
     @Test

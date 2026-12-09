@@ -173,4 +173,23 @@ class TaskPulseAppTest {
             return tasks.get(0);
         }
     }
+
+    @Test
+    void movedTaskIsPersistedInTargetProject() {
+        TaskPulseApp.run(new String[] { "project", "add", "Source" }, dataDir);
+        String sourceId = onlyProject().getId().toString();
+        TaskPulseApp.run(new String[] { "task", "add", sourceId, "Move me" }, dataDir);
+        String taskId = onlyTask().getId().toString();
+        TaskPulseApp.run(new String[] { "project", "add", "Target" }, dataDir);
+        String targetId;
+        try (IWorkspaceUnitOfWork unitOfWork = new CsvStorageManager(dataDir).openUnitOfWork()) {
+            targetId = unitOfWork.projects().findAll().stream()
+                    .filter(project -> project.getName().equals("Target"))
+                    .findFirst().orElseThrow().getId().toString();
+        }
+
+        TaskPulseApp.run(new String[] { "task", "move", taskId, targetId }, dataDir);
+
+        assertThat(onlyTask().getProjectId().toString()).isEqualTo(targetId);
+    }
 }

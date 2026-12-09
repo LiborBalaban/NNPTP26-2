@@ -147,7 +147,41 @@ class ReportExportCliTest {
 
         assertThat(Files.readString(file)).isEqualTo("Keep this content");
         assertThat(stdout()).isEmpty();
-        assertThat(stderr()).contains("Output already exists", "Choose a new file path");
+        assertThat(stderr()).contains("Output already exists", "Choose a new file path", "--overwrite");
+    }
+
+    @Test
+    void overwritesExistingFileWhenOverwriteIsGiven() throws Exception {
+        Path file = directory.resolve("existing.md");
+        Files.writeString(file, "Old content ".repeat(1_000));
+        cli.executeLine(commandMarkdown());
+        String expected = stdout();
+        output.reset();
+
+        cli.executeLine(commandMarkdown() + " --output \"" + file + "\" --overwrite");
+
+        assertThat(Files.readString(file, StandardCharsets.UTF_8)).isEqualTo(expected);
+        assertThat(stdout()).contains("Report exported to: " + file);
+        assertThat(stderr()).isEmpty();
+    }
+
+    @Test
+    void overwriteCreatesMissingFileAndAcceptsAnyOptionOrder() throws Exception {
+        Path file = directory.resolve("created-report.json");
+
+        cli.executeLine("report export " + project.getId() + " --OVERWRITE --output \"" + file + "\" --format json");
+
+        assertThat(stderr()).isEmpty();
+        assertThat(stdout()).contains("Report exported to: " + file);
+        assertThat(Files.readString(file, StandardCharsets.UTF_8)).contains("\"name\": \"Cesky projekt\"");
+    }
+
+    @Test
+    void rejectsOverwriteWithoutOutput() {
+        cli.executeLine(commandMarkdown() + " --overwrite");
+
+        assertThat(stdout()).isEmpty();
+        assertThat(stderr()).contains("Invalid argument:", "--overwrite requires --output");
     }
 
     @Test
@@ -177,7 +211,9 @@ class ReportExportCliTest {
             "--format markdown --unknown value",
             "--format markdown --format markdown",
             "--format markdown extra",
-            "--format markdown --output first.md --output second.md"
+            "--format markdown --output first.md --output second.md",
+            "--format --overwrite",
+            "--format markdown --overwrite --overwrite"
     })
     void rejectsInvalidOptionsBeforeWritingAnything(String options) throws Exception {
         Path file = directory.resolve("must-not-exist.md");
@@ -214,12 +250,29 @@ class ReportExportCliTest {
         assertThat(stderr()).contains("Project not found");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"markdown", "json"})
+    void overflowingProjectTotalIsReportedWithoutCreatingOutputFile(String format) {
+        for (long minutes : new long[] {Long.MAX_VALUE, 1}) {
+            Task task = tasks.createTask(project.getId(), "Task " + minutes, "", Priority.MEDIUM, null, null);
+            tasks.transitionTask(task.getId(), TaskState.IN_PROGRESS);
+            tasks.logWork(task.getId(), minutes, "Developer", "");
+        }
+        Path file = directory.resolve("overflow." + format);
+
+        cli.executeLine("report export " + project.getId() + " --format " + format + " --output \"" + file + "\"");
+
+        assertThat(file).doesNotExist();
+        assertThat(stdout()).isEmpty();
+        assertThat(stderr()).contains("Error: Project total recorded minutes exceed the supported maximum");
+    }
+
     @Test
     void helpDocumentsFormatOutputAndOverwriteBehavior() {
         cli.executeLine("help");
         assertThat(stdout()).contains(
-                "report export <project-id> --format <markdown|json> [--output <file-path>]",
-                "Existing files are never overwritten");
+                "report export <project-id> --format <markdown|json> [--output <file-path> [--overwrite]]",
+                "Existing files are replaced only with --overwrite");
     }
 
     private String commandMarkdown() {

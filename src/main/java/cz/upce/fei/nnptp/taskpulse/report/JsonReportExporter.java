@@ -33,7 +33,7 @@ public final class JsonReportExporter implements ReportExporter {
                 overdueCount++;
             }
             long recordedMinutes = task.getTotalRecordedMinutes();
-            totalRecordedMinutes += recordedMinutes;
+            totalRecordedMinutes = MinuteTotals.addRecordedMinutes(totalRecordedMinutes, recordedMinutes);
             Long varianceMinutes = task.getVarianceMinutes();
             if (varianceMinutes != null) {
                 totalEstimatedMinutes += task.getEstimatedMinutes();

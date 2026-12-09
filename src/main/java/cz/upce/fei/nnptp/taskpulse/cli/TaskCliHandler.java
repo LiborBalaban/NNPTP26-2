@@ -35,7 +35,7 @@ final class TaskCliHandler implements CliCommandHandler {
     @Override
     public void handle(List<String> args) {
         if (args.isEmpty()) {
-            err.println("Usage: task <add|update|list|show|transition|label|delete> [arguments]");
+            err.println("Usage: task <add|update|list|show|transition|label|move|delete> [arguments]");
             return;
         }
 
@@ -208,6 +208,7 @@ final class TaskCliHandler implements CliCommandHandler {
                     err.println("Unknown label action: " + sub);
                 }
             }
+            case "move" -> handleMove(args);
             case "delete" -> {
                 if (args.size() < 2) {
                     err.println("Usage: task delete <task-id> [--yes]");
@@ -225,6 +226,17 @@ final class TaskCliHandler implements CliCommandHandler {
             }
             default -> err.println("Unknown task action: '" + action + "'");
         }
+    }
+
+    private void handleMove(List<String> args) {
+        if (args.size() != 3) {
+            err.println("Usage: task move <task-id> <project-id>");
+            return;
+        }
+        UUID taskId = CliUuidResolver.resolveTaskId(args.get(1), taskService);
+        UUID targetProjectId = CliUuidResolver.resolveProjectId(args.get(2), projectService);
+        Task task = taskService.moveTask(taskId, targetProjectId);
+        out.println("Task " + task.getId() + " moved to project " + task.getProjectId());
     }
 
     private boolean confirmDeletion(Task task) {

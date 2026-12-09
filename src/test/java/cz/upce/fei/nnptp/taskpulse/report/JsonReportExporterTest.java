@@ -6,12 +6,15 @@ import cz.upce.fei.nnptp.taskpulse.domain.Task;
 import cz.upce.fei.nnptp.taskpulse.domain.TaskBuilder;
 import cz.upce.fei.nnptp.taskpulse.domain.TaskState;
 import cz.upce.fei.nnptp.taskpulse.domain.Worklog;
+import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JsonReportExporterTest {
 
@@ -110,5 +113,23 @@ class JsonReportExporterTest {
         assertThat(project.getName()).isEqualTo(original);
         assertThat(project.getDescription()).isEqualTo(original);
         assertThat(task.getTitle()).isEqualTo(original);
+    }
+
+    @Test
+    void rejectProjectWhoseTotalRecordedMinutesOverflow() {
+        Project project = new Project("Huge");
+        Task first = taskWithRecordedMinutes(project, "First", Long.MAX_VALUE);
+        Task second = taskWithRecordedMinutes(project, "Second", 1);
+
+        assertThatThrownBy(() -> exporter.export(project, List.of(first, second), AS_OF_DATE))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("total recorded minutes");
+    }
+
+    private static Task taskWithRecordedMinutes(Project project, String title, long minutes) {
+        return new TaskBuilder(project.getId(), title)
+                .state(TaskState.IN_PROGRESS)
+                .worklogs(List.of(new Worklog(LocalDateTime.of(2026, 11, 3, 9, 0), minutes, "dev")))
+                .build();
     }
 }

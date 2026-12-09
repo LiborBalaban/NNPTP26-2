@@ -24,7 +24,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 final class ReportCliHandler implements CliCommandHandler {
-    static final String USAGE = "report export <project-id> --format <markdown|json> [--output <file-path>]";
+    static final String USAGE = "report export <project-id> --format <markdown|json> [--output <file-path> [--overwrite]]";
 
     private final ProjectService projectService;
     private final TaskService taskService;
@@ -50,9 +50,17 @@ final class ReportCliHandler implements CliCommandHandler {
         UUID projectId = CliUuidResolver.resolveProjectId(args.get(1), projectService);
         String format = null;
         Path output = null;
+        boolean overwrite = false;
 
         for (int i = 2; i < args.size(); i++) {
             String option = args.get(i);
+            if ("--overwrite".equalsIgnoreCase(option)) {
+                if (overwrite) {
+                    throw new IllegalArgumentException("Duplicate option: --overwrite");
+                }
+                overwrite = true;
+                continue;
+            }
             if (!"--format".equalsIgnoreCase(option) && !"--output".equalsIgnoreCase(option)) {
                 throw new IllegalArgumentException("Unknown report option: " + option + ". Usage: " + USAGE);
             }
@@ -76,6 +84,9 @@ final class ReportCliHandler implements CliCommandHandler {
         if (format == null) {
             throw new IllegalArgumentException("Missing --format. Usage: " + USAGE);
         }
+        if (overwrite && output == null) {
+            throw new IllegalArgumentException("--overwrite requires --output. Usage: " + USAGE);
+        }
 
         ReportExporter exporter = resolveExporter(format);
         Project project = projectService.getProject(projectId);
@@ -87,12 +98,14 @@ final class ReportCliHandler implements CliCommandHandler {
             return;
         }
 
+        StandardOpenOption createMode = overwrite ? StandardOpenOption.CREATE : StandardOpenOption.CREATE_NEW;
         try {
             Files.writeString(output, report, StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+                    createMode, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
             out.println("Report exported to: " + output);
         } catch (FileAlreadyExistsException e) {
-            err.println("Error: Output already exists: " + output + ". Choose a new file path.");
+            err.println("Error: Output already exists: " + output
+                    + ". Choose a new file path or add --overwrite to replace it.");
         } catch (IOException e) {
             err.println("Error: Cannot write report to " + output + ": " + e.getMessage());
         }
