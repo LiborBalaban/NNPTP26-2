@@ -2,6 +2,7 @@ package cz.upce.fei.nnptp.taskpulse.cli;
 
 import cz.upce.fei.nnptp.taskpulse.domain.Project;
 import cz.upce.fei.nnptp.taskpulse.domain.TaskState;
+import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
 import cz.upce.fei.nnptp.taskpulse.service.ProjectService;
 import cz.upce.fei.nnptp.taskpulse.service.ProjectSummary;
 import cz.upce.fei.nnptp.taskpulse.service.TaskService;
@@ -101,8 +102,8 @@ final class ProjectCliHandler implements CliCommandHandler {
                 Project project = projectService.getProject(id);
                 long taskCount = projectService.countTasksForProject(id);
                 if (!force && taskCount > 0) {
-                    projectService.deleteProject(id, false);
-                    return;
+                    throw new ValidationException("Cannot delete project with id " + id
+                            + " because it contains " + taskCount + " task(s)");
                 }
                 if (force && taskCount > 0 && !skipPrompt) {
                     out.println("Warning! This project contains " + taskCount + " task(s).");
