@@ -97,6 +97,15 @@ class DataDirectoryIntegrationTest {
 
         List<String> command = new ArrayList<>();
         command.add(javaExecutable);
+
+        for (String argument : java.lang.management.ManagementFactory
+            .getRuntimeMXBean().getInputArguments()) {
+        if (argument.startsWith("-javaagent:")
+                && argument.contains("jacoco")) {
+            command.add(argument);
+            }
+        }
+
         command.add("-cp");
         command.add(classpath);
         command.add(TaskPulseApp.class.getName());

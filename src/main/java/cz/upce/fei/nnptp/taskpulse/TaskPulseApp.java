@@ -22,14 +22,21 @@ import java.util.Scanner;
 public class TaskPulseApp {
 
     public static void main(String[] args) {
+        runWithConfiguredDirectory(
+                args, System.getenv("TASKPULSE_DATA_DIR"));
+    }
+
+    static void runWithConfiguredDirectory(
+            String[] args, String configuredDirectory) {
+
         Path dataDir;
 
         try {
-            dataDir = DataDirectoryResolver.resolve(
-                System.getenv("TASKPULSE_DATA_DIR"));
+            dataDir = DataDirectoryResolver.resolve(configuredDirectory);
         } catch (IllegalArgumentException e) {
             System.err.println("Error: " + e.getMessage());
-            return;
+    
+        return;
         }
 
         run(args, dataDir);
