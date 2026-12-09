@@ -191,6 +191,27 @@ class CsvStorageManagerTest {
     }
 
     @Test
+    void rejectWorklogsWhoseTotalOverflowsRecordedMinutes() throws IOException {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        Files.writeString(tempDir.resolve("projects.csv"),
+                "id,name,description\n" + projectId + ",Project,\n");
+        Files.writeString(tempDir.resolve("tasks.csv"),
+                "id,projectId,title,description,priority,state,estimatedMinutes,dueDate,labels\n"
+                        + taskId + "," + projectId + ",Title,,MEDIUM,IN_PROGRESS,,,\n");
+        Files.writeString(tempDir.resolve("worklogs.csv"),
+                "taskId,timestamp,durationMinutes,author,description\n"
+                        + taskId + ",2026-10-21T14:30," + Long.MAX_VALUE + ",Petr,\n"
+                        + taskId + ",2026-10-21T15:30,1,Petr,\n");
+
+        CsvStorageManager storage = new CsvStorageManager(tempDir);
+        assertThatThrownBy(() -> load(storage))
+                .isInstanceOf(StorageException.class)
+                .hasMessageContaining("worklogs.csv")
+                .hasMessageContaining("would exceed the maximum total recorded time");
+    }
+
+    @Test
     void skipBlankLinesBetweenRows() throws IOException {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
@@ -432,6 +453,58 @@ class CsvStorageManagerTest {
                 .hasMessageContaining("line 2")
                 .hasMessageContaining("column 'priority'")
                 .hasMessageContaining("URGENT");
+    }
+
+    @Test
+    void blankProjectNameReportsLine() throws IOException {
+        Files.writeString(tempDir.resolve("projects.csv"),
+                "id,name,description\n" +
+                        UUID.randomUUID() + ",Project,\n" +
+                        UUID.randomUUID() + ", ,Desc\n");
+
+        CsvStorageManager storage = new CsvStorageManager(tempDir);
+        assertThatThrownBy(() -> load(storage))
+                .isInstanceOf(StorageException.class)
+                .hasMessageContaining("Invalid record in projects.csv at line 3")
+                .hasMessageContaining("Project name must not be blank");
+    }
+
+    @Test
+    void negativeEstimateReportsLine() throws IOException {
+        UUID projectId = UUID.randomUUID();
+        Files.writeString(tempDir.resolve("projects.csv"),
+                "id,name,description\n" + projectId + ",Project,\n");
+        Files.writeString(tempDir.resolve("tasks.csv"),
+                "id,projectId,title,description,priority,state,estimatedMinutes,dueDate,labels\n" +
+                        UUID.randomUUID() + "," + projectId + ",First,Desc,MEDIUM,TODO,30,,\n" +
+                        UUID.randomUUID() + "," + projectId + ",Second,Desc,MEDIUM,TODO,-5,,\n");
+
+        CsvStorageManager storage = new CsvStorageManager(tempDir);
+        assertThatThrownBy(() -> load(storage))
+                .isInstanceOf(StorageException.class)
+                .hasMessageContaining("Invalid record in tasks.csv at line 3")
+                .hasMessageContaining("Estimated minutes cannot be negative");
+    }
+
+    @Test
+    void zeroWorklogDurationReportsLine() throws IOException {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        Files.writeString(tempDir.resolve("projects.csv"),
+                "id,name,description\n" + projectId + ",Project,\n");
+        Files.writeString(tempDir.resolve("tasks.csv"),
+                "id,projectId,title,description,priority,state,estimatedMinutes,dueDate,labels\n" +
+                        taskId + "," + projectId + ",Title,Desc,MEDIUM,IN_PROGRESS,,,\n");
+        Files.writeString(tempDir.resolve("worklogs.csv"),
+                "taskId,timestamp,durationMinutes,author,description\n" +
+                        taskId + ",2026-10-21T14:30:00,45,Author,\n" +
+                        taskId + ",2026-10-21T16:00:00,0,Author,\n");
+
+        CsvStorageManager storage = new CsvStorageManager(tempDir);
+        assertThatThrownBy(() -> load(storage))
+                .isInstanceOf(StorageException.class)
+                .hasMessageContaining("Invalid record in worklogs.csv at line 3")
+                .hasMessageContaining("Duration must be a positive number of minutes");
     }
 
     @ParameterizedTest

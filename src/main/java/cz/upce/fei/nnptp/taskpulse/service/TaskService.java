@@ -63,6 +63,10 @@ public class TaskService {
         return taskRepository.findByProjectId(projectId);
     }
 
+    public ProjectSummary summarizeProject(UUID projectId) {
+        return ProjectSummary.of(listTasksForProject(projectId), LocalDate.now(clock));
+    }
+
     public Task updateTask(UUID id, String title, String description, Priority priority,
                            Integer estimatedMinutes, LocalDate dueDate) {
         Task task = getTask(id);
@@ -74,6 +78,16 @@ public class TaskService {
         task.setPriority(priority);
         task.setEstimatedMinutes(estimatedMinutes);
         task.setDueDate(dueDate);
+        return taskRepository.save(task);
+    }
+
+    public Task moveTask(UUID taskId, UUID targetProjectId) {
+        Task task = getTask(taskId);
+        Objects.requireNonNull(targetProjectId, "Target project ID must not be null");
+        if (!projectRepository.existsById(targetProjectId)) {
+            throw new ResourceNotFoundException("Project not found with id: " + targetProjectId);
+        }
+        task.moveToProject(targetProjectId);
         return taskRepository.save(task);
     }
 

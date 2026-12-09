@@ -2,6 +2,7 @@ package cz.upce.fei.nnptp.taskpulse.cli;
 
 import cz.upce.fei.nnptp.taskpulse.domain.Priority;
 import cz.upce.fei.nnptp.taskpulse.domain.TaskState;
+import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
 import cz.upce.fei.nnptp.taskpulse.service.ProjectService;
 import cz.upce.fei.nnptp.taskpulse.service.TaskService;
 import cz.upce.fei.nnptp.taskpulse.storage.InMemoryProjectRepository;
@@ -76,6 +77,17 @@ class WorklogCliHandlerTest {
         stdout.reset();
         handler.handle(List.of("list", taskId.toString()));
         assertThat(stdout.toString(StandardCharsets.UTF_8)).contains("25 min | Dev");
+    }
+
+    @Test
+    void logRejectsDurationThatWouldOverflowTotal() {
+        handler.handle(List.of("log", taskId.toString(), String.valueOf(Long.MAX_VALUE), "--author", "Alice"));
+
+        assertThatThrownBy(() -> handler.handle(List.of("log", taskId.toString(), "1", "--author", "Bob")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("would exceed the maximum total recorded time");
+        assertThat(tasks.getTask(taskId).getWorklogs()).hasSize(1);
+        assertThat(tasks.getTask(taskId).getTotalRecordedMinutes()).isEqualTo(Long.MAX_VALUE);
     }
 
     @Test

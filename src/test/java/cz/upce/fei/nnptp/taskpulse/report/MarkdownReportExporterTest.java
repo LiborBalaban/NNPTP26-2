@@ -3,8 +3,10 @@ package cz.upce.fei.nnptp.taskpulse.report;
 import cz.upce.fei.nnptp.taskpulse.domain.Priority;
 import cz.upce.fei.nnptp.taskpulse.domain.Project;
 import cz.upce.fei.nnptp.taskpulse.domain.Task;
+import cz.upce.fei.nnptp.taskpulse.domain.TaskBuilder;
 import cz.upce.fei.nnptp.taskpulse.domain.TaskState;
 import cz.upce.fei.nnptp.taskpulse.domain.Worklog;
+import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -206,6 +208,17 @@ class MarkdownReportExporterTest {
         assertThat(MarkdownReportExporter.escapeCell("line1\nline2")).isEqualTo("line1 line2");
     }
 
+    @Test
+    void rejectProjectWhoseTotalRecordedMinutesOverflow() {
+        Project project = new Project("Huge");
+        Task first = taskWithRecordedMinutes(project, "First", Long.MAX_VALUE);
+        Task second = taskWithRecordedMinutes(project, "Second", 1);
+
+        assertThatThrownBy(() -> exporter.export(project, List.of(first, second), asOfDate))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("total recorded minutes");
+    }
+
     private static long countDataRows(String report) {
         String tasksSection = report.substring(report.indexOf("## Tasks"));
         return tasksSection.lines()
@@ -213,5 +226,12 @@ class MarkdownReportExporterTest {
                 .filter(line -> !line.startsWith("| ID |"))
                 .filter(line -> !line.startsWith("| ---"))
                 .count();
+    }
+
+    private static Task taskWithRecordedMinutes(Project project, String title, long minutes) {
+        return new TaskBuilder(project.getId(), title)
+                .state(TaskState.IN_PROGRESS)
+                .worklogs(List.of(new Worklog(LocalDateTime.of(2026, 11, 3, 9, 0), minutes, "dev")))
+                .build();
     }
 }

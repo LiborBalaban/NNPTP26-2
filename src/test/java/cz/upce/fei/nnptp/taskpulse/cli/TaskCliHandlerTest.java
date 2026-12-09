@@ -2,6 +2,7 @@ package cz.upce.fei.nnptp.taskpulse.cli;
 
 import cz.upce.fei.nnptp.taskpulse.domain.Priority;
 import cz.upce.fei.nnptp.taskpulse.domain.TaskState;
+import cz.upce.fei.nnptp.taskpulse.domain.exception.ResourceNotFoundException;
 import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
 import cz.upce.fei.nnptp.taskpulse.service.ProjectService;
 import cz.upce.fei.nnptp.taskpulse.service.TaskService;
@@ -51,7 +52,7 @@ class TaskCliHandlerTest {
         handler.handle(List.of("label", "add"));
         handler.handle(List.of("delete"));
         assertThat(stderr.toString(StandardCharsets.UTF_8))
-                .contains("Usage: task <add|update|list|show|transition|label|delete>",
+                .contains("Usage: task <add|update|list|show|transition|label|move|delete>",
                         "Usage: task add", "Usage: task show", "Usage: task transition",
                         "Usage: task label", "Usage: task delete");
     }
@@ -239,5 +240,41 @@ class TaskCliHandlerTest {
         handler.handle(List.of("delete", task.getId().toString(), "--yes"));
         assertThat(tasks.listTasks()).isEmpty();
         assertThat(stdout.toString(StandardCharsets.UTF_8)).contains("Task deleted: " + task.getId());
+    }
+
+    @Test
+    void moveTransfersTaskToAnotherProjectUsingUuidPrefixes() {
+        var targetProjectId = projects.createProject("Target", "").getId();
+        var task = tasks.createTask(projectId, "Move me", "", Priority.MEDIUM, null, null);
+
+        handler.handle(List.of("MOVE", task.getId().toString().substring(0, 6),
+                targetProjectId.toString().substring(0, 6)));
+
+        assertThat(tasks.getTask(task.getId()).getProjectId()).isEqualTo(targetProjectId);
+        assertThat(stdout.toString(StandardCharsets.UTF_8))
+                .contains("Task " + task.getId() + " moved to project " + targetProjectId);
+    }
+
+    @Test
+    void moveWithWrongArgumentCountPrintsUsageAndChangesNothing() {
+        var task = tasks.createTask(projectId, "Stay", "", Priority.MEDIUM, null, null);
+
+        handler.handle(List.of("move", task.getId().toString()));
+        handler.handle(List.of("move", task.getId().toString(), projectId.toString(), "extra"));
+
+        assertThat(stderr.toString(StandardCharsets.UTF_8)).contains("Usage: task move <task-id> <project-id>");
+        assertThat(tasks.getTask(task.getId()).getProjectId()).isEqualTo(projectId);
+    }
+
+    @Test
+    void moveToUnknownProjectIsRejectedWithoutChangingTask() {
+        var task = tasks.createTask(projectId, "Stay", "", Priority.MEDIUM, null, null);
+        var unknownProjectId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> handler.handle(List.of("move", task.getId().toString(), unknownProjectId.toString())))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("Project not found with id: " + unknownProjectId);
+        assertThat(tasks.getTask(task.getId()).getProjectId()).isEqualTo(projectId);
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).doesNotContain("moved to project");
     }
 }

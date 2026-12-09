@@ -2,7 +2,10 @@ package cz.upce.fei.nnptp.taskpulse.cli;
 
 import cz.upce.fei.nnptp.taskpulse.domain.Task;
 import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
+import cz.upce.fei.nnptp.taskpulse.domain.Priority;
+import cz.upce.fei.nnptp.taskpulse.domain.TaskState;
 import cz.upce.fei.nnptp.taskpulse.service.ProjectService;
+import cz.upce.fei.nnptp.taskpulse.service.TaskService;
 import cz.upce.fei.nnptp.taskpulse.storage.InMemoryProjectRepository;
 import cz.upce.fei.nnptp.taskpulse.storage.InMemoryTaskRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +23,7 @@ class ProjectCliHandlerTest {
     private ByteArrayOutputStream stdout;
     private ByteArrayOutputStream stderr;
     private ProjectService service;
+    private TaskService taskService;
     private ProjectCliHandler handler;
     private InMemoryTaskRepository tasks;
     private final List<String> input = new ArrayList<>();
@@ -32,9 +36,11 @@ class ProjectCliHandlerTest {
         var projects = new InMemoryProjectRepository();
         tasks = new InMemoryTaskRepository();
         service = new ProjectService(projects, tasks);
+        taskService = new TaskService(tasks, projects);
         input.clear();
         inputIndex = 0;
-        handler = new ProjectCliHandler(service, () -> inputIndex < input.size() ? input.get(inputIndex++) : null,
+        handler = new ProjectCliHandler(service, taskService,
+                () -> inputIndex < input.size() ? input.get(inputIndex++) : null,
                 new PrintStream(stdout, true, StandardCharsets.UTF_8),
                 new PrintStream(stderr, true, StandardCharsets.UTF_8));
     }
@@ -96,6 +102,23 @@ class ProjectCliHandlerTest {
         assertThat(service.getProject(project.getId()).getName()).isEqualTo("New");
         assertThat(service.getProject(project.getId()).getDescription()).isEqualTo("Old description");
         assertThat(stdout.toString(StandardCharsets.UTF_8)).contains("Project updated:");
+    }
+
+    @Test
+    void addRejectsExtraArgumentsWithoutCreatingProject() {
+        handler.handle(List.of("add", "My", "new", "project"));
+        assertThat(service.listProjects()).isEmpty();
+        assertThat(stderr.toString(StandardCharsets.UTF_8)).contains("Usage: project add <name> [description]");
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).doesNotContain("Project created:");
+    }
+
+    @Test
+    void editRejectsExtraArgumentsWithoutChangingProject() {
+        var project = service.createProject("Old", "Old description");
+        handler.handle(List.of("edit", project.getId().toString(), "New", "name", "here"));
+        assertThat(service.getProject(project.getId()).getName()).isEqualTo("Old");
+        assertThat(service.getProject(project.getId()).getDescription()).isEqualTo("Old description");
+        assertThat(stderr.toString(StandardCharsets.UTF_8)).contains("Usage: project edit <project-id> <name> [description]");
     }
 
     @Test
@@ -219,4 +242,31 @@ class ProjectCliHandlerTest {
         assertThat(service.listProjects()).isEmpty();
     }
 
+    @Test
+    void showDisplaysTaskSummary() {
+        var project = service.createProject("School", "");
+        var task = taskService.createTask(project.getId(), "Essay", "", Priority.HIGH, 60, null);
+        taskService.createTask(project.getId(), "Slides", "", Priority.LOW, null, null);
+        taskService.transitionTask(task.getId(), TaskState.IN_PROGRESS);
+        taskService.logWork(task.getId(), 40, "Student", "");
+
+        handler.handle(List.of("show", project.getId().toString()));
+
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).contains(
+                "Tasks:       2 (TODO 1, IN_PROGRESS 1, BLOCKED 0, DONE 0)",
+                "Overdue:     0",
+                "Recorded:    40 min");
+    }
+
+    @Test
+    void showOfProjectWithoutTasksDisplaysZeroSummary() {
+        var project = service.createProject("Empty", "");
+
+        handler.handle(List.of("show", project.getId().toString()));
+
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).contains(
+                "Tasks:       0 (TODO 0, IN_PROGRESS 0, BLOCKED 0, DONE 0)",
+                "Overdue:     0",
+                "Recorded:    0 min");
+    }
 }

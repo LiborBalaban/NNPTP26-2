@@ -33,7 +33,7 @@ public class TaskPulseCli {
         this.out = Objects.requireNonNull(out, "out must not be null");
         this.err = Objects.requireNonNull(err, "err must not be null");
         this.errorHandler = new CliErrorHandler(this.err);
-        handlers.put("project", new ProjectCliHandler(projectService, this::readLine, out, err));
+        handlers.put("project", new ProjectCliHandler(projectService, taskService, this::readLine, out, err));
         handlers.put("task", new TaskCliHandler(projectService, taskService, this::readLine, out, err));
         handlers.put("worklog", new WorklogCliHandler(taskService, out, err));
         handlers.put("report", new ReportCliHandler(projectService, taskService, out, err, clock));
@@ -130,11 +130,12 @@ public class TaskPulseCli {
         out.println("  task transition <task-id> <state>");
         out.println("  task label add <task-id> <label>");
         out.println("  task label remove <task-id> <label>");
+        out.println("  task move <task-id> <project-id>");
         out.println("  task delete <task-id> [--yes]");
         out.println("  worklog log <task-id> <durationMinutes> --author <author> [--desc <description>]");
         out.println("  worklog list <task-id>");
         out.println("  " + ReportCliHandler.USAGE);
-        out.println("    Without --output, prints to the console. Existing files are never overwritten.");
+        out.println("    Without --output, prints to the console. Existing files are replaced only with --overwrite.");
         out.println("  workspace export <archive.zip>");
         out.println("  workspace import <archive.zip|csv-directory> (replaces current workspace)");
         out.println("  exit / quit");

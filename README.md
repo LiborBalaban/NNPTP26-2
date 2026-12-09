@@ -9,6 +9,8 @@ Use matching single or double quotes for arguments containing spaces, for exampl
 without changing data and displays an error asking you to close the quote. The
 interactive session stays open so you can enter a corrected command.
 Escaped quotes inside a quoted argument are treated as text, not closing quotes.
+`project add` and `project edit` reject extra arguments, so an unquoted name such as
+`project add My new project` prints usage instead of creating a project.
 
 ## CLI option values
 
@@ -23,6 +25,22 @@ The estimate overrun filter accepts both `task list --exceeded 10` and
 estimate by more than 10 minutes. `--exceeded` and `--exceeded=` use a zero-minute
 threshold. Negative or invalid thresholds are rejected.
 
+## Project details
+
+```text
+project show <project-id>
+```
+
+Besides the project name and description, the output summarizes the project's tasks:
+the number of tasks in each state, how many of them are overdue and the total
+recorded minutes, for example:
+
+```text
+Tasks:       2 (TODO 1, IN_PROGRESS 1, BLOCKED 0, DONE 0)
+Overdue:     1
+Recorded:    45 min
+```
+
 ## Task creation options
 
 ```text
@@ -31,6 +49,27 @@ task add <project-id> <title> [description] [--priority <priority>] [--estimate 
 
 Defaults are `MEDIUM` priority, no estimate or due date.
 An invalid or unknown option is rejected and task is not created.
+
+## Moving tasks between projects
+
+```text
+task move <task-id> <project-id>
+```
+
+Moves a task to another existing project. The task keeps its identifier, state,
+labels, estimate, due date and worklogs. An unknown target project or the task's
+current project is rejected and the task is left unchanged.
+
+## Report export
+
+```text
+report export <project-id> --format <markdown|json> [--output <file-path> [--overwrite]]
+```
+
+Without `--output`, the report is printed to the console. With `--output`, an
+existing file is never replaced by default and the command fails with an error.
+Add `--overwrite` to explicitly allow replacing an existing report file;
+`--overwrite` is rejected when no `--output` is given.
 
 ## Workspace backup and restore (FEATURE-005)
 
@@ -56,6 +95,14 @@ duplicate entries, missing files, incorrect headers, invalid values and broken
 project/task references are rejected before the current session is changed.
 Each imported CSV file is limited to 64 MiB of uncompressed data. Other files in a
 CSV directory are ignored. Paths containing spaces should be quoted interactively.
+
+## Recorded time limit
+
+The total recorded time of one task can be at most 9223372036854775807 minutes.
+A worklog that would push a task past this limit is rejected and the task is left
+unchanged. Workspace files containing such worklogs fail to load with an error.
+A report export fails with an error when the recorded time of the whole project
+exceeds the same limit.
 
 ## CSV quoting
 

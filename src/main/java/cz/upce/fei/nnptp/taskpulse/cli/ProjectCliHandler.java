@@ -1,7 +1,10 @@
 package cz.upce.fei.nnptp.taskpulse.cli;
 
 import cz.upce.fei.nnptp.taskpulse.domain.Project;
+import cz.upce.fei.nnptp.taskpulse.domain.TaskState;
 import cz.upce.fei.nnptp.taskpulse.service.ProjectService;
+import cz.upce.fei.nnptp.taskpulse.service.ProjectSummary;
+import cz.upce.fei.nnptp.taskpulse.service.TaskService;
 import java.io.PrintStream;
 import java.util.List;
 import java.util.Locale;
@@ -10,12 +13,15 @@ import java.util.function.Supplier;
 
 final class ProjectCliHandler implements CliCommandHandler {
     private final ProjectService projectService;
+    private final TaskService taskService;
     private final Supplier<String> input;
     private final PrintStream out;
     private final PrintStream err;
 
-    ProjectCliHandler(ProjectService projectService, Supplier<String> input, PrintStream out, PrintStream err) {
+    ProjectCliHandler(ProjectService projectService, TaskService taskService, Supplier<String> input,
+                      PrintStream out, PrintStream err) {
         this.projectService = projectService;
+        this.taskService = taskService;
         this.input = input;
         this.out = out;
         this.err = err;
@@ -31,7 +37,7 @@ final class ProjectCliHandler implements CliCommandHandler {
         String action = args.get(0).toLowerCase(Locale.ROOT);
         switch (action) {
             case "add" -> {
-                if (args.size() < 2) {
+                if (args.size() < 2 || args.size() > 3) {
                     err.println("Usage: project add <name> [description]");
                     return;
                 }
@@ -60,9 +66,10 @@ final class ProjectCliHandler implements CliCommandHandler {
                 out.println("ID:          " + p.getId());
                 out.println("Name:        " + p.getName());
                 out.println("Description: " + p.getDescription());
+                printSummary(taskService.summarizeProject(id));
             }
             case "edit" -> {
-                if (args.size() < 3) {
+                if (args.size() < 3 || args.size() > 4) {
                     err.println("Usage: project edit <project-id> <name> [description]");
                     return;
                 }
@@ -113,6 +120,19 @@ final class ProjectCliHandler implements CliCommandHandler {
             
             default -> err.println("Unknown project action: '" + action + "'");
         }
+    }
+
+    private void printSummary(ProjectSummary summary) {
+        StringBuilder states = new StringBuilder();
+        for (TaskState state : TaskState.values()) {
+            if (!states.isEmpty()) {
+                states.append(", ");
+            }
+            states.append(state).append(' ').append(summary.taskCountByState().get(state));
+        }
+        out.println("Tasks:       " + summary.totalTaskCount() + " (" + states + ")");
+        out.println("Overdue:     " + summary.overdueTaskCount());
+        out.println("Recorded:    " + summary.totalRecordedMinutes() + " min");
     }
 
     private boolean confirmDeletion(Project project) {

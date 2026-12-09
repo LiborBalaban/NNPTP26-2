@@ -38,7 +38,7 @@ public final class MarkdownReportExporter implements ReportExporter {
             if (task.isOverdue(asOfDate)) {
                 overdueCount++;
             }
-            totalRecordedMinutes += task.getTotalRecordedMinutes();
+            totalRecordedMinutes = MinuteTotals.addRecordedMinutes(totalRecordedMinutes, task.getTotalRecordedMinutes());
             Long varianceMinutes = task.getVarianceMinutes();
             if (varianceMinutes != null) {
                 totalEstimatedMinutes += task.getEstimatedMinutes();
