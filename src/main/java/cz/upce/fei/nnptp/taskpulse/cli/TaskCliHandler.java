@@ -154,9 +154,11 @@ final class TaskCliHandler implements CliCommandHandler {
                     out.println("No tasks found.");
                 } else {
                     for (Task t : tasks) {
+                        String dueDate = t.getDueDate() == null ? "-" : t.getDueDate().toString();
                         String alert = query.varianceThresholdMinutes() == null ? ""
                                 : " | " + t.getVarianceMinutes() + " min over estimate";
-                        out.println(t.getId() + " | " + t.getState() + " | " + t.getPriority() + " | " + t.getTitle() + alert);
+                        out.println(t.getId() + " | " + t.getState() + " | " + t.getPriority()
+                                + " | " + dueDate + " | " + t.getTitle() + alert);
                     }
                 }
             }
