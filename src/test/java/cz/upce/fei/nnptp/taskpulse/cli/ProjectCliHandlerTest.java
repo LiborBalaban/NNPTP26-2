@@ -1,5 +1,7 @@
 package cz.upce.fei.nnptp.taskpulse.cli;
 
+import cz.upce.fei.nnptp.taskpulse.domain.Task;
+import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
 import cz.upce.fei.nnptp.taskpulse.domain.Priority;
 import cz.upce.fei.nnptp.taskpulse.domain.TaskState;
 import cz.upce.fei.nnptp.taskpulse.service.ProjectService;
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,18 +25,22 @@ class ProjectCliHandlerTest {
     private ProjectService service;
     private TaskService taskService;
     private ProjectCliHandler handler;
-    private String[] input;
+    private InMemoryTaskRepository tasks;
+    private final List<String> input = new ArrayList<>();
+    private int inputIndex;
 
     @BeforeEach
     void setUp() {
         stdout = new ByteArrayOutputStream();
         stderr = new ByteArrayOutputStream();
         var projects = new InMemoryProjectRepository();
-        var tasks = new InMemoryTaskRepository();
+        tasks = new InMemoryTaskRepository();
         service = new ProjectService(projects, tasks);
         taskService = new TaskService(tasks, projects);
-        input = new String[]{null};
-        handler = new ProjectCliHandler(service, taskService, () -> input[0],
+        input.clear();
+        inputIndex = 0;
+        handler = new ProjectCliHandler(service, taskService,
+                () -> inputIndex < input.size() ? input.get(inputIndex++) : null,
                 new PrintStream(stdout, true, StandardCharsets.UTF_8),
                 new PrintStream(stderr, true, StandardCharsets.UTF_8));
     }
@@ -117,7 +124,7 @@ class ProjectCliHandlerTest {
     @Test
     void deleteRemovesExistingProject() {
         var project = service.createProject("Temporary", "");
-        input[0] = "y";
+        input.add("y");
         handler.handle(List.of("delete", project.getId().toString()));
         assertThat(service.listProjects()).isEmpty();
         assertThat(stdout.toString(StandardCharsets.UTF_8))
@@ -146,11 +153,85 @@ class ProjectCliHandlerTest {
     }
 
     @Test
+    void deleteWithTasksWithoutForceFailsBeforeAskingForConfirmation() {
+        var project = service.createProject("Has tasks", "");
+        var task = tasks.save(new Task(project.getId(), "Keep task", ""));
+
+        assertThatThrownBy(() -> handler.handle(List.of("delete", project.getId().toString())))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("because it contains 1 task(s)");
+
+        assertThat(service.listProjects()).containsExactly(project);
+        assertThat(tasks.existsById(task.getId())).isTrue();
+        assertThat(inputIndex).isZero();
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).isEmpty();
+    }
+
+    @Test
     void deleteRejectsUnsupportedOptionsWithoutDeletingProject() {
         var project = service.createProject("Keep me", "");
-        handler.handle(List.of("delete", project.getId().toString(), "--force"));
+        handler.handle(List.of("delete", project.getId().toString(), "--unsupported"));
         assertThat(service.listProjects()).containsExactly(project);
-        assertThat(stderr.toString(StandardCharsets.UTF_8)).contains("Usage: project delete <project-id> [--yes]");
+        assertThat(stderr.toString(StandardCharsets.UTF_8))
+                .contains("Usage: project delete <project-id> [--yes] [--force]");
+    }
+
+    @Test
+    void deleteRejectsDuplicateOptionsWithoutDeletingProject() {
+        var project = service.createProject("Keep me", "");
+        handler.handle(List.of("delete", project.getId().toString(), "--yes", "--yes"));
+        handler.handle(List.of("delete", project.getId().toString(), "--force", "--force"));
+
+        assertThat(service.listProjects()).containsExactly(project);
+        assertThat(stderr.toString(StandardCharsets.UTF_8).lines())
+                .containsExactly("Usage: project delete <project-id> [--yes] [--force]",
+                        "Usage: project delete <project-id> [--yes] [--force]");
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).isEmpty();
+    }
+
+    @Test
+    void forceDeleteWithYesSkipsTheOrdinaryPrompt() {
+        var project = service.createProject("Has tasks", "");
+        var firstTask = tasks.save(new Task(project.getId(), "First task", ""));
+        var secondTask = tasks.save(new Task(project.getId(), "Second task", ""));
+
+        handler.handle(List.of("delete", project.getId().toString(), "--yes", "--force"));
+
+        assertThat(service.listProjects()).isEmpty();
+        assertThat(tasks.existsById(firstTask.getId())).isFalse();
+        assertThat(tasks.existsById(secondTask.getId())).isFalse();
+        assertThat(stdout.toString(StandardCharsets.UTF_8))
+                .containsSubsequence("Project deleted: " + project.getId(),
+                        "Also deleted 2 task(s) that belonged to the project.")
+                .doesNotContain("[y/N]", "Warning!");
+    }
+
+    @Test
+    void forceDeleteWithTasksUsesTheOrdinaryConfirmation() {
+        var project = service.createProject("Keep me", "");
+        var task = tasks.save(new Task(project.getId(), "Keep task", ""));
+        input.add("y");
+
+        handler.handle(List.of("delete", project.getId().toString(), "--force"));
+
+        assertThat(service.listProjects()).isEmpty();
+        assertThat(tasks.existsById(task.getId())).isFalse();
+        assertThat(stdout.toString(StandardCharsets.UTF_8))
+                .containsSubsequence("Warning! This project contains 1 task(s).",
+                        "Delete project " + project.getId() + " - Keep me? [y/N]: ",
+                        "Project deleted: " + project.getId());
+    }
+
+    @Test
+    void forceDeleteWithoutTasksDoesNotPrintTaskCascadeMessage() {
+        var project = service.createProject("Empty project", "");
+
+        handler.handle(List.of("delete", project.getId().toString(), "--yes", "--force"));
+
+        assertThat(service.listProjects()).isEmpty();
+        assertThat(stdout.toString(StandardCharsets.UTF_8))
+                .contains("Project deleted: " + project.getId())
+                .doesNotContain("Warning!", "belonging to the deleted project");
     }
 
     @Test

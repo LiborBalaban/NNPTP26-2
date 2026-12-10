@@ -2,6 +2,7 @@ package cz.upce.fei.nnptp.taskpulse.cli;
 
 import cz.upce.fei.nnptp.taskpulse.domain.Project;
 import cz.upce.fei.nnptp.taskpulse.domain.TaskState;
+import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
 import cz.upce.fei.nnptp.taskpulse.service.ProjectService;
 import cz.upce.fei.nnptp.taskpulse.service.ProjectSummary;
 import cz.upce.fei.nnptp.taskpulse.service.TaskService;
@@ -81,21 +82,41 @@ final class ProjectCliHandler implements CliCommandHandler {
             }
             case "delete" -> {
                 if (args.size() < 2) {
-                    err.println("Usage: project delete <project-id> [--yes]");
+                    printDeleteUsage();
                     return;
                 }
                 UUID id = CliUuidResolver.resolveProjectId(args.get(1), projectService);
-                if (args.size() > 3 || (args.size() == 3 && !"--yes".equalsIgnoreCase(args.get(2)))) {
-                    err.println("Usage: project delete <project-id> [--yes]");
-                    return;
+                boolean skipPrompt = false;
+                boolean force = false;
+                for (String option : args.subList(2, args.size())) {
+                    if ("--yes".equalsIgnoreCase(option) && !skipPrompt) {
+                        skipPrompt = true;
+                    } else if ("--force".equalsIgnoreCase(option) && !force) {
+                        force = true;
+                    } else {
+                        printDeleteUsage();
+                        return;
+                    }
                 }
+
                 Project project = projectService.getProject(id);
-                if (args.size() != 3 && !confirmDeletion(project)) {
+                long taskCount = projectService.countTasksForProject(id);
+                if (!force && taskCount > 0) {
+                    throw new ValidationException("Cannot delete project with id " + id
+                            + " because it contains " + taskCount + " task(s)");
+                }
+                if (force && taskCount > 0 && !skipPrompt) {
+                    out.println("Warning! This project contains " + taskCount + " task(s).");
+                }
+                if (!skipPrompt && !confirmDeletion(project)) {
                     out.println("Deletion cancelled.");
                     return;
                 }
-                projectService.deleteProject(id);
+                projectService.deleteProject(id, force);
                 out.println("Project deleted: " + id);
+                if (force && taskCount > 0) {
+                    out.println("Also deleted " + taskCount + " task(s) that belonged to the project.");
+                }
             }
             
             default -> err.println("Unknown project action: '" + action + "'");
@@ -120,5 +141,9 @@ final class ProjectCliHandler implements CliCommandHandler {
         out.flush();
         String answer = input.get();
         return answer != null && answer.strip().equalsIgnoreCase("y");
+    }
+
+    private void printDeleteUsage() {
+        err.println("Usage: project delete <project-id> [--yes] [--force]");
     }
 }

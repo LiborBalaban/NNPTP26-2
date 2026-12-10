@@ -42,10 +42,23 @@ public class ProjectService {
     }
 
     public void deleteProject(UUID id) {
+        deleteProject(id, false);
+    }
+
+    public long countTasksForProject(UUID id) {
+        Project project = getProject(id);
+        return taskRepository.countByProjectId(project.getId());
+    }
+
+    public void deleteProject(UUID id, boolean force) {
         Project project = getProject(id);
         long taskCount = taskRepository.countByProjectId(project.getId());
         if (taskCount > 0) {
-            throw new ValidationException("Cannot delete project with id " + id + " because it contains " + taskCount + " task(s)");
+            if (!force) {
+                throw new ValidationException("Cannot delete project with id " + id + " because it contains " + taskCount + " task(s)");
+            }
+            taskRepository.findByProjectId(project.getId())
+                    .forEach(task -> taskRepository.deleteById(task.getId()));
         }
         projectRepository.deleteById(id);
     }

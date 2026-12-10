@@ -99,6 +99,33 @@ class TaskPulseAppTest {
     }
 
     @Test
+    void oneShotForceProjectDeleteWithYesPersistsTaskCascade() {
+        TaskPulseApp.run(new String[]{"project", "add", "Course"}, dataDir);
+        String projectId = onlyProject().getId().toString();
+        TaskPulseApp.run(new String[]{"task", "add", projectId, "Remove with project"}, dataDir);
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        PrintStream capturedOut = new PrintStream(output, true, StandardCharsets.UTF_8);
+        PrintStream originalOut = System.out;
+        try {
+            System.setOut(capturedOut);
+            TaskPulseApp.run(new String[]{"project", "delete", projectId, "--yes", "--force"}, dataDir);
+        } finally {
+            System.setOut(originalOut);
+            capturedOut.close();
+        }
+
+        assertThat(output.toString(StandardCharsets.UTF_8))
+                .contains("Project deleted: " + projectId,
+                        "Also deleted 1 task(s) that belonged to the project.")
+                .doesNotContain("[y/N]", "Warning!");
+        try (IWorkspaceUnitOfWork unitOfWork = new CsvStorageManager(dataDir).openUnitOfWork()) {
+            assertThat(unitOfWork.projects().findAll()).isEmpty();
+            assertThat(unitOfWork.tasks().findAll()).isEmpty();
+        }
+    }
+
+    @Test
     void runDemoExecutesEndToEndWorkflowAndPrintsSummary() {
         ProjectRepository projectRepository = new InMemoryProjectRepository();
         TaskRepository taskRepository = new InMemoryTaskRepository();

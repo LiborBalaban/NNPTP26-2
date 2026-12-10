@@ -120,7 +120,7 @@ public class TaskPulseCli {
         out.println("  project list");
         out.println("  project show <project-id>");
         out.println("  project edit <project-id> <name> [description]");
-        out.println("  project delete <project-id> [--yes]");
+        out.println("  project delete <project-id> [--yes] [--force]");
         out.println("  task add <project-id> <title> [description] [--priority <priority>] [--estimate <minutes>] [--due <YYYY-MM-DD>]");
         out.println("  task list [--project <id>] [--state <state>] [--priority <priority>] [--label <label>]"
                 + " [--search <text>] [--overdue] [--exceeded [<minutes>]] [--sort <title|priority|duedate|priority-duedate>]"
